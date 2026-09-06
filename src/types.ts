@@ -246,6 +246,9 @@ export interface CareCompassTelemetry {
   isRealtimeGps?: boolean;
   speedKmh?: number;
   detectedCity?: string;
+  gpsStatus?: 'requesting' | 'active' | 'denied' | 'unavailable' | 'error';
+  gpsMode?: 'live' | 'simulation';
+  gpsErrorMessage?: string;
 }
 
 export interface CareCompassConfig {

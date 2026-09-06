@@ -914,6 +914,69 @@ Generate:
     }
   });
 
+  // 12. Realtime GPS Reverse Geocoding API
+  app.get('/api/reverse-geocode', async (req, res) => {
+    try {
+      const lat = parseFloat(req.query.lat as string);
+      const lng = parseFloat(req.query.lng as string);
+      if (isNaN(lat) || isNaN(lng)) {
+        return res.status(400).json({ success: false, error: 'Valid lat and lng query parameters required' });
+      }
+
+      // Query OpenStreetMap Nominatim reverse geocoding
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+        const response = await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'SmritiSaathi-CareCompass/2.0 (contact: support@smritisaathi.care)',
+            'Accept-Language': 'en-IN,en;q=0.9,hi;q=0.8,bn;q=0.7',
+          },
+        });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const data: any = await response.json();
+          const addr = data.address || {};
+          const city = addr.city || addr.town || addr.village || addr.municipality || addr.state_district || 'Detected Location';
+          const area = addr.suburb || addr.neighbourhood || addr.residential || addr.road || addr.county || city;
+          const state = addr.state || '';
+          const country = addr.country || 'India';
+          const road = addr.road || '';
+          const label = [road, area, city].filter(Boolean).slice(0, 2).join(', ') || data.display_name?.split(',').slice(0, 2).join(', ') || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+          return res.json({
+            success: true,
+            city,
+            area,
+            state,
+            country,
+            road,
+            label,
+            displayName: data.display_name,
+            postcode: addr.postcode,
+          });
+        }
+      } catch (nomErr) {
+        console.warn('Nominatim reverse geocode fetch failed or timed out, returning coordinate fallback:', nomErr);
+      }
+
+      // Fallback coordinate labeling
+      return res.json({
+        success: true,
+        city: 'Current Location',
+        area: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        label: `GPS Position (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+      });
+    } catch (err: any) {
+      console.error('Error in reverse-geocode endpoint:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Geocoding failed' });
+    }
+  });
+
   // Vite middleware setup
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

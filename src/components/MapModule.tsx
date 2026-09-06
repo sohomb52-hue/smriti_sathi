@@ -23,6 +23,8 @@ import {
   Maximize2,
   RotateCcw,
   Sparkles,
+  LocateFixed,
+  Target,
 } from 'lucide-react';
 import type {
   CareCompassTelemetry,
@@ -46,6 +48,7 @@ interface MapModuleProps {
   config?: CareCompassConfig;
   onUpdateLocation?: (lat: number, lng: number) => void;
   onOpenKeyModal?: () => void;
+  onSetHomeToCurrent?: () => void;
   className?: string;
   isSimulating?: boolean;
 }
@@ -58,6 +61,7 @@ export const MapModule: React.FC<MapModuleProps> = ({
   config: propConfig,
   onUpdateLocation,
   onOpenKeyModal,
+  onSetHomeToCurrent,
   className = '',
   isSimulating = false,
 }) => {
@@ -99,13 +103,25 @@ export const MapModule: React.FC<MapModuleProps> = ({
   }, []);
 
   const handleCenterOnPatient = () => {
-    setPanOffset({ x: 0, y: 0 });
-    setZoomScale(1.1);
+    handleLocateMe();
   };
 
   const handleCenterOnHome = () => {
     setPanOffset({ x: 0, y: 0 });
     setZoomScale(1);
+  };
+
+  const handleLocateMe = () => {
+    const deltaLatMeters = (telemetry.latitude - config.homeLocation.latitude) * 111139;
+    const deltaLngMeters =
+      (telemetry.longitude - config.homeLocation.longitude) *
+      111139 *
+      Math.cos((config.homeLocation.latitude * Math.PI) / 180);
+    const maxMetersRange = Math.max(900, config.alertRadiusMeters * 1.5) / 1.3;
+    const offsetX = -(deltaLngMeters / maxMetersRange) * 42;
+    const offsetY = (deltaLatMeters / maxMetersRange) * 42;
+    setPanOffset({ x: offsetX, y: offsetY });
+    setZoomScale(1.3);
   };
 
   const handleShareLiveUrl = () => {
@@ -200,6 +216,43 @@ export const MapModule: React.FC<MapModuleProps> = ({
 
         {/* Map View & Layer Actions */}
         <div className="flex items-center space-x-1.5 flex-wrap">
+          {/* Tile Style Switcher */}
+          <div className="flex bg-slate-800/90 rounded-xl p-1 border border-slate-700 text-xs font-bold">
+            <button
+              onClick={() => setTileStyle('dark')}
+              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                tileStyle === 'dark'
+                  ? 'bg-slate-700 text-emerald-400 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Tactical Dark Map"
+            >
+              Dark
+            </button>
+            <button
+              onClick={() => setTileStyle('streets')}
+              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                tileStyle === 'streets'
+                  ? 'bg-slate-700 text-sky-400 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="OpenStreetMap Streets"
+            >
+              Streets
+            </button>
+            <button
+              onClick={() => setTileStyle('satellite')}
+              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                tileStyle === 'satellite'
+                  ? 'bg-slate-700 text-amber-300 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Satellite Tile Layer"
+            >
+              Sat
+            </button>
+          </div>
+
           {/* Mode Switcher */}
           <div className="flex bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
             <button
@@ -210,7 +263,7 @@ export const MapModule: React.FC<MapModuleProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Interactive Map
+              Map Radar
             </button>
             <button
               onClick={() => setViewMode('radar_hud')}
@@ -220,7 +273,7 @@ export const MapModule: React.FC<MapModuleProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Tactical HUD
+              HUD Beam
             </button>
             {apiKey && (
               <button
@@ -237,12 +290,12 @@ export const MapModule: React.FC<MapModuleProps> = ({
           </div>
 
           <button
-            onClick={handleCenterOnPatient}
-            title="Center on Patient (Dadaji)"
-            className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+            onClick={handleLocateMe}
+            title="Locate Me (Pan directly to Live Physical GPS)"
+            className="px-2.5 py-1.5 bg-emerald-700/80 hover:bg-emerald-600 active:bg-emerald-800 text-emerald-100 rounded-xl border border-emerald-500/50 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
           >
-            <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Elder</span>
+            <LocateFixed className="w-3.5 h-3.5 text-emerald-300 animate-pulse" />
+            <span className="hidden sm:inline">Locate Me</span>
           </button>
 
           <button
@@ -253,6 +306,17 @@ export const MapModule: React.FC<MapModuleProps> = ({
             <Home className="w-3.5 h-3.5 text-[#FF6321]" />
             <span className="hidden sm:inline">Home</span>
           </button>
+
+          {onSetHomeToCurrent && (
+            <button
+              onClick={onSetHomeToCurrent}
+              title="Set Current Location as Home Base (Recalculate Geofence)"
+              className="px-2.5 py-1.5 bg-orange-700/80 hover:bg-orange-600 active:bg-orange-800 text-orange-100 rounded-xl border border-orange-500/50 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+            >
+              <Target className="w-3.5 h-3.5 text-orange-300" />
+              <span className="hidden sm:inline">Set Home</span>
+            </button>
+          )}
 
           <button
             onClick={handleShareLiveUrl}
@@ -335,6 +399,22 @@ export const MapModule: React.FC<MapModuleProps> = ({
         {/* Floating Zoom & Pan Controls */}
         <div className="absolute top-4 left-4 flex flex-col space-y-1.5 z-20">
           <button
+            onClick={handleLocateMe}
+            className="w-9 h-9 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl border border-emerald-400 shadow-lg flex items-center justify-center font-bold cursor-pointer transition-all active:scale-95"
+            title="📍 Locate Me (Center on Live Physical GPS Coordinates)"
+          >
+            <LocateFixed className="w-4 h-4" />
+          </button>
+          {onSetHomeToCurrent && (
+            <button
+              onClick={onSetHomeToCurrent}
+              className="w-9 h-9 bg-orange-600 hover:bg-orange-500 text-white rounded-xl border border-orange-400 shadow-lg flex items-center justify-center font-bold cursor-pointer transition-all active:scale-95"
+              title="🎯 Set My Current Location as Home Base"
+            >
+              <Target className="w-4 h-4" />
+            </button>
+          )}
+          <button
             onClick={() => setZoomScale((prev) => Math.min(2.5, prev + 0.25))}
             className="w-9 h-9 bg-slate-900/90 hover:bg-slate-800 text-white rounded-xl border border-slate-700 shadow-lg flex items-center justify-center font-bold text-lg cursor-pointer transition-all active:scale-95"
             title="Zoom In"
@@ -373,7 +453,9 @@ export const MapModule: React.FC<MapModuleProps> = ({
           </div>
           <div className="text-[11px] text-emerald-400 font-bold flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-ping" />
-            <span>GPS Lock Accuracy: ±{telemetry.accuracy}m</span>
+            <span>
+              GPS Lock Accuracy: ±{telemetry.accuracy || 6}m • {telemetry.isRealtimeGps ? 'Hardware Live GPS' : 'Simulation'}
+            </span>
           </div>
         </div>
 
@@ -469,12 +551,59 @@ const InteractiveGeofenceEngine: React.FC<{
     onUpdateLocation(newLat, newLng);
   };
 
+  // OpenStreetMap slippy tiles calculation for authentic live streets view
+  const zoomLevel = Math.max(13, Math.min(18, Math.round(15 + Math.log2(zoomScale))));
+  const n = Math.pow(2, zoomLevel);
+  const centerTileX = Math.floor(((homeLng + 180) / 360) * n);
+  const latRad = (homeLat * Math.PI) / 180;
+  const centerTileY = Math.floor(
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+  );
+
+  // Sub-tile pixel offset for smooth sub-tile positioning
+  const exactX = ((homeLng + 180) / 360) * n;
+  const exactY =
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+  const subTilePixelX = (exactX - centerTileX) * 256;
+  const subTilePixelY = (exactY - centerTileY) * 256;
+
   return (
     <div
       ref={containerRef}
       onClick={handleCanvasClick}
       className="relative w-full h-full bg-[#080E1A] flex items-center justify-center select-none overflow-hidden cursor-crosshair"
     >
+      {/* Real Live Map Tiles Background (OpenStreetMap Slippy Tiles) */}
+      <div
+        style={{
+          transform: `translate(calc(-50% - ${subTilePixelX}px + ${panOffset.x * 4}px), calc(-50% - ${subTilePixelY}px + ${panOffset.y * 4}px))`,
+          filter:
+            tileStyle === 'dark'
+              ? 'brightness(0.5) invert(0.9) hue-rotate(190deg) contrast(1.2)'
+              : tileStyle === 'satellite'
+              ? 'brightness(0.7) contrast(1.1)'
+              : 'brightness(0.9) contrast(1.05)',
+        }}
+        className="absolute left-1/2 top-1/2 w-[768px] h-[768px] grid grid-cols-3 grid-rows-3 opacity-65 pointer-events-none transition-transform duration-150"
+      >
+        {[-1, 0, 1].map((dy) =>
+          [-1, 0, 1].map((dx) => {
+            const tx = centerTileX + dx;
+            const ty = centerTileY + dy;
+            return (
+              <img
+                key={`${zoomLevel}-${tx}-${ty}`}
+                src={`https://tile.openstreetmap.org/${zoomLevel}/${tx}/${ty}.png`}
+                alt=""
+                loading="lazy"
+                crossOrigin="anonymous"
+                className="w-[256px] h-[256px] object-cover select-none"
+              />
+            );
+          })
+        )}
+      </div>
+
       {/* High-Contrast Tactical Background Grid */}
       <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1.5px,transparent_1.5px)] [background-size:32px_32px] opacity-45" />
 

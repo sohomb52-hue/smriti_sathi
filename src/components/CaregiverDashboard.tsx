@@ -33,6 +33,8 @@ import {
   UserCheck,
   PhoneCall,
   Flame,
+  Target,
+  LocateFixed,
 } from 'lucide-react';
 import type {
   CareCompassTelemetry,
@@ -50,6 +52,7 @@ import {
 import { MapModule } from './MapModule';
 import { CareCompassSettingsModal } from './CareCompassSettingsModal';
 import { GoogleMapsKeyModal } from './GoogleMapsKeyModal';
+import { useLiveLocation } from '../hooks/useLiveLocation';
 import {
   startEmergencySiren,
   stopEmergencySiren,
@@ -167,6 +170,33 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
   const [isSirenActive, setIsSirenActive] = useState(false);
   const [isWanderSimRunning, setIsWanderSimRunning] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [homeSetNotification, setHomeSetNotification] = useState<string | null>(null);
+
+  // Hardware Live GPS Hook
+  const {
+    status: gpsStatus,
+    mode: gpsMode,
+    accuracy: gpsAccuracy,
+    speedKmh: gpsSpeed,
+    detectedCity: gpsCity,
+    detectedAddress: gpsAddress,
+    errorMessage: gpsErrorMessage,
+    toggleGpsMode,
+    setGpsMode,
+    setHomeToCurrentLocation,
+    retryLocation,
+  } = useLiveLocation();
+
+  const handleSetHomeToCurrent = () => {
+    const success = setHomeToCurrentLocation();
+    if (success) {
+      playConfirmationChime();
+      setHomeSetNotification(
+        `🎯 Home Base re-calibrated to current device coordinates (${telemetry.latitude.toFixed(5)}, ${telemetry.longitude.toFixed(5)})! Geofencing safe & perimeter boundaries updated.`
+      );
+      setTimeout(() => setHomeSetNotification(null), 6000);
+    }
+  };
 
   // AI Distress Reassurance Assistant State
   const [isAnalyzingDistress, setIsAnalyzingDistress] = useState(false);
@@ -292,6 +322,7 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
   const applyPresetScenario = (
     preset: 'SAFE' | 'BORDER' | 'BREACH' | 'FALL'
   ) => {
+    setGpsMode('simulation');
     setIsWanderSimRunning(false);
     let dist = 15;
     let state: MovementState = 'Stationary';
@@ -448,19 +479,24 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
       className="min-h-screen bg-[#070D18] text-slate-100 p-4 sm:p-6 lg:p-8 space-y-6"
     >
       {/* Top Header & Mode Switcher */}
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-5 rounded-3xl shadow-2xl backdrop-blur-md">
+      <header className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-5 rounded-3xl shadow-2xl backdrop-blur-md">
         <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-[#002045] border border-blue-500/40 flex items-center justify-center text-blue-400 shadow-md">
+          <div className="w-12 h-12 rounded-2xl bg-[#002045] border border-blue-500/40 flex items-center justify-center text-blue-400 shadow-md shrink-0">
             <Radio className="w-6 h-6 animate-pulse" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/80 px-2.5 py-0.5 rounded-full border border-emerald-500/40">
                 CareCompass Command Active
               </span>
               <span className="text-xs text-slate-400 font-mono">
-                Assam Base: {config.homeLocation.label}
+                Base: {config.homeLocation.label}
               </span>
+              {gpsCity && (
+                <span className="text-xs text-sky-300 font-medium bg-sky-950/70 border border-sky-500/30 px-2 py-0.5 rounded-md">
+                  📍 {gpsCity}
+                </span>
+              )}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-white mt-1">
               Elder Wandering & Safety Cockpit ({config.patientName})
@@ -469,10 +505,52 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
         </div>
 
         {/* Global Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* Prominent Live GPS vs Simulation Mode Switcher */}
+          <button
+            onClick={toggleGpsMode}
+            title={
+              gpsMode === 'live'
+                ? 'Live Hardware GPS is active. Click to switch to simulation mode.'
+                : 'Simulation mode is active. Click to switch to Live Hardware GPS.'
+            }
+            className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer shadow-md border ${
+              gpsMode === 'live'
+                ? gpsStatus === 'active'
+                  ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300 hover:bg-emerald-900/90'
+                  : 'bg-amber-950/80 border-amber-500 text-amber-300 hover:bg-amber-900/90'
+                : 'bg-indigo-950/80 border-indigo-500 text-indigo-300 hover:bg-indigo-900/90'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                gpsMode === 'live' && gpsStatus === 'active'
+                  ? 'bg-emerald-400 animate-ping'
+                  : 'bg-amber-400'
+              }`}
+            />
+            <span>
+              {gpsMode === 'live'
+                ? gpsStatus === 'active'
+                  ? `📡 Live GPS: Active (±${gpsAccuracy || 6}m)`
+                  : '📡 Live GPS: Acquiring...'
+                : '🧪 Simulation Mode'}
+            </span>
+          </button>
+
+          {/* 1-Tap Calibrate Geofence to Current Real Location */}
+          <button
+            onClick={handleSetHomeToCurrent}
+            title="Set Current Location as Home Base and recalculate geofence radius"
+            className="px-3.5 py-2 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 text-white rounded-xl border border-orange-400/60 text-xs font-black flex items-center gap-2 transition-all cursor-pointer shadow-md"
+          >
+            <Target className="w-4 h-4 text-orange-200" />
+            <span>Set Current Location as Home</span>
+          </button>
+
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-slate-200 rounded-xl border border-slate-700 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
           >
             <Settings className="w-4 h-4 text-sky-400" />
             <span>Safety Settings</span>
@@ -480,13 +558,49 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
 
           <button
             onClick={onSwitchToPatientMode}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-lg transition-all cursor-pointer"
           >
             <UserCheck className="w-4 h-4" />
             <span>Switch to Patient Mode</span>
           </button>
         </div>
       </header>
+
+      {/* GPS Status & Geofence Re-calibration Banners */}
+      {gpsStatus === 'denied' && (
+        <div className="bg-amber-950/90 border-2 border-amber-500/70 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-amber-200 shadow-xl animate-fade-in">
+          <div className="flex items-center space-x-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            <div>
+              <p className="text-sm font-black text-white">Browser Live GPS Access Blocked or Restricted</p>
+              <p className="text-xs text-amber-300/90">
+                Currently displaying calibrated fallback coordinates (Guwahati, Assam). Click &apos;Enable Live GPS&apos; to use your device&apos;s real hardware location.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={retryLocation}
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 rounded-xl text-xs font-black shadow transition-all cursor-pointer"
+          >
+            Enable Live GPS
+          </button>
+        </div>
+      )}
+
+      {homeSetNotification && (
+        <div className="bg-emerald-950/90 border-2 border-emerald-500/70 p-3.5 rounded-2xl flex items-center justify-between gap-3 text-emerald-200 shadow-xl animate-fade-in">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <span className="text-xs font-bold">{homeSetNotification}</span>
+          </div>
+          <button
+            onClick={() => setHomeSetNotification(null)}
+            className="text-xs text-emerald-400 hover:text-white cursor-pointer px-2 py-1"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* 1. Top Telemetry Ribbon (6 Vital Telemetry Metrics) */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
@@ -659,6 +773,7 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
             telemetry={telemetry}
             config={config}
             onOpenKeyModal={() => setIsKeyModalOpen(true)}
+            onSetHomeToCurrent={handleSetHomeToCurrent}
             isSimulating={isWanderSimRunning}
           />
 
@@ -669,9 +784,30 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
               <span className="text-xs font-black uppercase tracking-wider text-slate-300">
                 Simulation Studio:
               </span>
+              {gpsMode === 'live' ? (
+                <span className="text-[11px] bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                  Live GPS
+                </span>
+              ) : (
+                <span className="text-[11px] bg-indigo-950/80 border border-indigo-500/50 text-indigo-300 px-2 py-0.5 rounded-full font-bold">
+                  🧪 Sim Mode
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {gpsMode === 'simulation' && (
+                <button
+                  onClick={() => setGpsMode('live')}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-black flex items-center gap-1.5 cursor-pointer transition-all shadow"
+                  title="Resume real hardware location tracking"
+                >
+                  <Radio className="w-3.5 h-3.5 animate-pulse" />
+                  <span>Resume Live GPS</span>
+                </button>
+              )}
+
               <button
                 onClick={() => applyPresetScenario('SAFE')}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 rounded-lg text-xs font-bold cursor-pointer"
@@ -701,7 +837,10 @@ export const CaregiverDashboard: React.FC<CaregiverDashboardProps> = ({
               </button>
 
               <button
-                onClick={() => setIsWanderSimRunning(!isWanderSimRunning)}
+                onClick={() => {
+                  setGpsMode('simulation');
+                  setIsWanderSimRunning(!isWanderSimRunning);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1 cursor-pointer transition-all ${
                   isWanderSimRunning
                     ? 'bg-amber-600 text-white animate-pulse'

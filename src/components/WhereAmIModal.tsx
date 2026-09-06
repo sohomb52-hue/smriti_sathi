@@ -163,6 +163,17 @@ export const WhereAmIModal: React.FC<WhereAmIModalProps> = ({
           </div>
         </div>
 
+        {/* Real-time Hardware Location / Current Address */}
+        {telemetry.detectedAddress && (
+          <div className="flex items-center space-x-2.5 bg-slate-800/80 border border-slate-700 p-3.5 rounded-2xl text-xs text-slate-300">
+            <MapPin className="w-4 h-4 text-sky-400 shrink-0" />
+            <span className="leading-relaxed">
+              <strong className="text-white">Current Physical Location:</strong>{' '}
+              {telemetry.detectedAddress}
+            </span>
+          </div>
+        )}
+
         {/* Spoken Voice Script Card */}
         <div className="p-4 bg-slate-950/80 rounded-2xl border border-emerald-500/40 flex items-start justify-between gap-3">
           <div className="space-y-1">

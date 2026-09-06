@@ -268,6 +268,7 @@ export default function App() {
           onOpenProfile={() => setIsProfileModalOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           onOpenRewards={() => setIsRewardsModalOpen(true)}
+          onSelectTab={setCurrentTab}
         />
 
         {/* View Switcher Container */}
@@ -306,8 +307,8 @@ export default function App() {
                   whatsappDispatched: true,
                 });
               }}
-              onSwitchToCaregiver={() => setCurrentTab('carecompass')}
-              onExitToCaregiver={() => setCurrentTab('carecompass')}
+              onSwitchToCaregiver={() => setCurrentTab('caregiver')}
+              onExitToCaregiver={() => setCurrentTab('caregiver')}
             />
           )}
 
